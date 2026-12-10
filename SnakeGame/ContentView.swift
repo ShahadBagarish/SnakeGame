@@ -4,571 +4,359 @@
 //
 //  Created by Shahad on 16/11/2026.
 //
+//  The match screen: both snakes move every tick; the human only steers.
+//
 
 import SwiftUI
 import CoreAI
 
 struct ContentView: View {
-    
+
     let onGoHome: () -> Void
+
     @State private var game = SnakeGameState()
-    @State private var isPlaying = false
-    @State private var isPaused = false
-    @State private var gameLoopTask: Task<Void, Never>?
     @State private var aiService = SnakeAIService()
-    
-    @State private var elapsedSeconds = 0
-    
-    private let blue = Color(
-        red: 0.13, green: 0.35, blue: 0.84
-    )
-    
-    private let red = Color(
-        red: 0.66, green: 0.15, blue: 0.11
-    )
-    
-    private let backgroundColor = Color(
-        red: 0.96, green: 0.96, blue: 0.98
-    )
-    
+    @State private var gameLoopTask: Task<Void, Never>?
+    @State private var isPaused = false
+    @State private var pendingConfirmation: Confirmation?
+
+    @AppStorage(StorageKey.soundEffects) private var soundEffects = true
+    @AppStorage(StorageKey.haptics) private var haptics = true
+    @AppStorage(StorageKey.swipeToSteer) private var swipeToSteer = false
+    @AppStorage(StorageKey.showAIDecisions) private var showAIDecisions = true
+    @AppStorage(StorageKey.matchesPlayed) private var matchesPlayed = 0
+    @AppStorage(StorageKey.bestScore) private var bestScore = 0
+    @AppStorage(StorageKey.difficulty) private var difficulty: Difficulty = .normal
+
+    private enum Confirmation: Identifiable {
+        case restart, end
+        var id: Self { self }
+    }
+
     var body: some View {
-        GeometryReader { geometry in
-            
-            let screenWidth = geometry.size.width
-            let screenHeight = geometry.size.height
-            
-            // Scale the UI to fit the available height
-            let compact = screenHeight < 750
-            
-            let boardSize = min(
-                screenWidth - 32,
-                screenHeight * (compact ? 0.43 : 0.46)
-            )
-            
-            let controlSize = min(
-                76,
-                max(48, screenHeight * 0.085)
-            )
-            
-            let controlSpacing = min(
-                80,
-                max(24, screenWidth * 0.16)
-            )
-            
-            VStack(spacing: 0) {
-                
-                // MARK: - Header
-                
-                HStack {
-                    scorePill(
-                        title: "You",
-                        score: game.humanPlayer.score,
-                        foreground: blue,
-                        background: blue.opacity(0.11)
-                    )
-                    
-                    Spacer()
-                    
-                    Button {
-                        if isPlaying {
-                            // Pause the current match
-                            stopGameLoop()
-                            isPaused = true
-
-                        } else if isPaused {
-                            // Resume the paused match
-                            isPaused = false
-                            startGameLoop()
-
-                        } else if !game.isGameOver {
-                            // Start a new match
-                            startGameLoop()
-                        }
-                    } label: {
-                        Image(
-                            systemName: isPlaying
-                            ? "pause.fill"
-                            : "play.fill"
-                        )
-                        .font(.system(size: 22, weight: .bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 54, height: 54)
-                        .background(.white)
-                        .clipShape(Circle())
-                    }
-                    
-                    Spacer()
-                    
-                    scorePill(
-                        title: "AI",
-                        score: game.aiPlayer.score,
-                        foreground: red,
-                        background: red.opacity(0.11)
-                    )
-                }
-                .padding(.horizontal, 16)
-                
-                Spacer(minLength: 8)
-                
-                // MARK: - Board
-                
-                CompetitionBoardView(game: game)
-                    .frame(
-                        width: boardSize,
-                        height: boardSize
-                    )
-                
-                // MARK: - Snake Labels
-                
-                HStack {
-                    Text("User’s snake")
-                        .foregroundStyle(blue)
-                    
-                    Spacer()
-                    
-                    Text("AI snake")
-                        .foregroundStyle(red)
-                }
-                .font(.system(
-                    size: 16,
-                    weight: .bold,
-                    design: .rounded
-                ))
-                .padding(.horizontal, 28)
-                .padding(.top, 8)
-                
-                Spacer(minLength: 12)
-                
-                // MARK: - Speed and Timer
-                
-                HStack(spacing: 12) {
-                    Text("Speed")
-                        .font(.system(
-                            size: 19,
-                            weight: .bold,
-                            design: .rounded
-                        ))
-                    
-                    speedIndicator
-                    
-                    Spacer()
-                    
-                    Text(formattedTime)
-                        .font(.system(
-                            size: 21,
-                            weight: .bold,
-                            design: .rounded
-                        ))
-                        .monospacedDigit()
-                }
-                .foregroundStyle(.black)
-                .padding(.horizontal, 28)
-                
-                Spacer(minLength: 12)
-                
-                // MARK: - Direction Controls
-                
-                VStack(spacing: 6) {
-                    
-                    directionButton(
-                        "chevron.up",
-                        direction: .up
-                    )
-                    .frame(
-                        width: controlSize,
-                        height: controlSize
-                    )
-                    
-                    HStack(spacing: controlSpacing) {
-                        directionButton(
-                            "chevron.left",
-                            direction: .left
-                        )
-                        .frame(
-                            width: controlSize,
-                            height: controlSize
-                        )
-                        
-                        directionButton(
-                            "chevron.right",
-                            direction: .right
-                        )
-                        .frame(
-                            width: controlSize,
-                            height: controlSize
-                        )
-                    }
-                    
-                    directionButton(
-                        "chevron.down",
-                        direction: .down
-                    )
-                    .frame(
-                        width: controlSize,
-                        height: controlSize
-                    )
-                }
-                
-                Spacer(minLength: 8)
+        ZStack {
+            if let result = game.result, let reason = game.endReason {
+                GameOverView(
+                    result: result,
+                    reason: reason,
+                    humanScore: game.humanPlayer.score,
+                    aiScore: game.aiPlayer.score,
+                    humanLength: game.humanPlayer.body.count,
+                    aiLength: game.aiPlayer.body.count,
+                    survivalSeconds: game.elapsedSeconds,
+                    onPlayAgain: restart,
+                    onHome: goHome
+                )
+                .transition(.opacity)
+            } else {
+                matchScreen
             }
-            .frame(
-                maxWidth: .infinity,
-                maxHeight: .infinity
-            )
-            .background(backgroundColor)
         }
-        .overlay {
-            if game.isGameOver, let winner = game.winner {
-                ZStack {
-                    // Dim the existing game screen
-                    Color.black.opacity(0.30)
-                        .ignoresSafeArea()
-                    
-                    // Display the result panel
-                    GameOverView(
-                        winner: winner,
-                        humanScore: game.humanPlayer.score,
-                        aiScore: game.aiPlayer.score,
-                        snakeLength: winner == .human
-                        ? game.humanPlayer.body.count
-                        : game.aiPlayer.body.count,
-                        onPlayAgain: {
-                            stopGameLoop()
-                            game.restartCompetition()
-                            elapsedSeconds = 0
-                        },
-                        
-                        onHome: {
-                            stopGameLoop()
-                            onGoHome()
-                        }
-                    )
-                    .padding(.horizontal, 16)
-                }
-            } else if isPaused {
-                ZStack {
-                    // Dim and blur the game behind the panel
-                    Rectangle()
-                        .fill(.ultraThinMaterial)
-                        .ignoresSafeArea()
-
-                    PauseView(
-                        humanScore: game.humanPlayer.score,
-                        aiScore: game.aiPlayer.score,
-                        onResume: {
-                            isPaused = false
-                            startGameLoop()
-                        },
-                        onRestart: {
-                            stopGameLoop()
-                            game.restartCompetition()
-                            elapsedSeconds = 0
-                            isPaused = false
-
-                            print("🔄 New competition ready")
-                        },
-                        onQuit: {
-                            stopGameLoop()
-                            isPaused = false
-                            onGoHome()
-                        }
-                    )
-                    .padding(.horizontal, 16)
-                }
-            }
-
-        }
-        
-        .background(backgroundColor)
-        .onDisappear {
+        .animation(.smooth, value: game.isGameOver)
+        .onAppear(perform: startGameLoop)
+        .onDisappear(perform: stopGameLoop)
+        .onChange(of: game.isGameOver) { _, isOver in
+            guard isOver else { return }
             stopGameLoop()
+            recordFinishedMatch()
         }
-        
+        .sensoryFeedback(trigger: game.humanPlayer.score) { old, new in
+            haptics && new > old ? .impact(weight: .medium) : nil
+        }
+        .sensoryFeedback(trigger: game.result) { _, result in
+            guard haptics, let result else { return nil }
+            return result == .humanWon ? .success : .error
+        }
     }
-    
-    
-    // MARK: - Score Pill
-    
-    private func scorePill(
-        title: String,
-        score: Int,
-        foreground: Color,
-        background: Color
-    ) -> some View {
-        HStack(spacing: 7) {
-            Text(title)
-            
-            Text("\(score)")
+
+    // MARK: - Match screen
+
+    private var matchScreen: some View {
+        VStack(spacing: 8) {
+            header
+            scoreboard
+
+            CompetitionBoardView(game: game)
+                .overlay {
+                    if isPaused {
+                        RoundedRectangle(cornerRadius: 28)
+                            .fill(.black.opacity(0.15))
+                    }
+                }
+
+            if showAIDecisions {
+                aiDecisionStrip
+            }
+
+            Spacer(minLength: 0)
+
+            DirectionPad(
+                current: game.pendingHumanDirection,
+                blocked: game.blockedHumanDirection,
+                onTap: steer
+            )
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 4)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.systemBackground))
+        .contentShape(Rectangle())
+        .gesture(swipeGesture)
+        .overlay(alignment: .topLeading) {
+            if isPaused {
+                pauseOverlay
+            }
+        }
+        .confirmationDialog(
+            confirmationTitle,
+            isPresented: Binding(
+                get: { pendingConfirmation != nil },
+                set: { if !$0 { pendingConfirmation = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: pendingConfirmation
+        ) { confirmation in
+            switch confirmation {
+            case .restart:
+                Button("Restart Match", role: .destructive, action: restart)
+            case .end:
+                Button("End Match", role: .destructive, action: goHome)
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack {
+            Button("Pause match", systemImage: "pause.fill", action: pause)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.primary)
+                .frame(width: 44, height: 44)
+                .glassEffect(.regular.interactive(), in: .circle)
+
+            Spacer()
+
+            Label(formatClock(game.elapsedSeconds), systemImage: "timer")
+                .font(.headline)
                 .monospacedDigit()
+                .contentTransition(.numericText())
+                .accessibilityLabel("Time \(formatClock(game.elapsedSeconds))")
+
+            Spacer()
+
+            Color.clear.frame(width: 44, height: 44)
         }
-        .font(
-            .system(
-                size: 22,
-                weight: .bold,
-                design: .rounded
-            )
-        )
-        .foregroundStyle(foreground)
-        .padding(.horizontal, 22)
-        .frame(height: 58)
-        .background(background)
-        .clipShape(Capsule())
+        .frame(height: 52)
     }
-    
-    // MARK: - Speed Indicator
-    
-    private var speedIndicator: some View {
-        HStack(alignment: .bottom, spacing: 3) {
-            ForEach(0..<5, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(
-                        index < 3
-                        ? blue
-                        : Color.gray.opacity(0.3)
-                    )
-                    .frame(
-                        width: 7,
-                        height: CGFloat(12 + index * 4)
-                    )
-            }
+
+    private var scoreboard: some View {
+        HStack(spacing: 8) {
+            scorePill("You", systemImage: "person.fill", score: game.humanPlayer.score, color: .snakeYou)
+            scorePill("AI", systemImage: "cpu", score: game.aiPlayer.score, color: .snakeAI)
         }
     }
-    
-    // MARK: - Direction Button
-    
-    private func directionButton(
-        _ symbol: String,
-        direction: SnakeDirection
+
+    private func scorePill(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        score: Int,
+        color: Color
     ) -> some View {
-        Button {
-            changeHumanDirection(to: direction)
-        } label: {
-            GeometryReader { geometry in
-                Image(systemName: symbol)
-                    .font(.system(
-                        size: geometry.size.width * 0.32,
-                        weight: .semibold
-                    ))
-                    .foregroundStyle(.black)
-                    .frame(
-                        maxWidth: .infinity,
-                        maxHeight: .infinity
-                    )
+        HStack(spacing: 8) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+            Text(title)
+                .font(.subheadline.weight(.semibold))
+            Spacer()
+            Text("\(score)")
+                .font(.title2.bold())
+                .monospacedDigit()
+                .contentTransition(.numericText(value: Double(score)))
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 16)
+        .frame(height: 48)
+        .glassEffect(.regular, in: Capsule())
+        .animation(.snappy, value: score)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var aiDecisionStrip: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "cpu")
+                .foregroundStyle(Color.snakeAI)
+            Text(game.aiDecisionText)
+                .font(.subheadline)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+            Spacer()
+            if let latency = game.lastAILatencyMs {
+                Text(String(format: "%.1f ms", latency))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .environment(\.layoutDirection, .leftToRight)
             }
-            .background(.white)
-            .clipShape(
-                RoundedRectangle(cornerRadius: 22)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 40)
+        .glassEffect(.regular, in: Capsule())
+        // VoiceOver doesn't read every tick; score changes are announced instead
+        .accessibilityHidden(true)
+    }
+
+    private var pauseOverlay: some View {
+        ZStack(alignment: .topLeading) {
+            // Tapping anywhere outside the menu resumes
+            Color.black.opacity(0.3)
+                .ignoresSafeArea()
+                .onTapGesture(perform: resume)
+                .accessibilityLabel("Resume")
+                .accessibilityAddTraits(.isButton)
+
+            PauseView(
+                elapsedSeconds: game.elapsedSeconds,
+                difficulty: difficulty,
+                onResume: resume,
+                onRestart: { pendingConfirmation = .restart },
+                onEnd: { pendingConfirmation = .end }
             )
-            .shadow(
-                color: .black.opacity(0.06),
-                radius: 12,
-                y: 6
-            )
+            .padding(.leading, 16)
+            .padding(.top, 56)
         }
-        .buttonStyle(.plain)
+        .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: .topLeading)))
     }
-    
-    
-    // MARK: - Human Controls
-    private func changeHumanDirection(
-        to newDirection: SnakeDirection
-    ) {
-        // 1. Allow movement only while playing
-        guard isPlaying, !game.isGameOver else {
-            return
+
+    private var confirmationTitle: LocalizedStringKey {
+        switch pendingConfirmation {
+        case .restart: "Restart this match? Your current score will be lost."
+        case .end, .none: "End this match? Your current score will be lost."
         }
-        
-        // 2. Validate the human snake's own safety
-        guard game.isSafeMove(
-            newDirection,
-            for: game.humanPlayer
-        ) else {
-            print("🔵 Unsafe human move rejected")
-            return
-        }
-        
-        // 3. Detect collision with the AI snake
-        if game.wouldHitOpponent(
-            newDirection,
-            for: game.humanPlayer
-        ) {
-            game.isGameOver = true
-            game.winner = .ai
-            print("💥 Human collided with AI!")
-            print("🔴 AI wins!")
-            
-            stopGameLoop()
-            return
-        }
-        
-        // 4. Update the direction
-        game.humanPlayer.direction = newDirection
-        
-        // 5. Move exactly one cell
-        game.moveHumanOneStep()
-        
-        print("🎮 Human moved manually:", newDirection)
     }
-    
-    
-    
-    
-    // MARK: - Timer
-    
-    private var formattedTime: String {
-        let minutes = elapsedSeconds / 60
-        let seconds = elapsedSeconds % 60
-        
-        return String(
-            format: "%02d:%02d",
-            minutes,
-            seconds
-        )
+
+    // MARK: - Steering
+
+    private func steer(_ direction: SnakeDirection) {
+        guard !isPaused else { return }
+        game.steerHuman(direction)
     }
-    
-    // MARK: - Core AI Inference
-    
-    private func runSnakeInference() async {
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 24)
+            .onEnded { value in
+                guard swipeToSteer else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                if abs(dx) > abs(dy) {
+                    steer(dx > 0 ? .right : .left)
+                } else {
+                    steer(dy > 0 ? .down : .up)
+                }
+            }
+    }
+
+    // MARK: - Pause, restart, home
+
+    private func pause() {
+        stopGameLoop()
+        withAnimation(.snappy) { isPaused = true }
+    }
+
+    private func resume() {
+        withAnimation(.snappy) { isPaused = false }
+        startGameLoop()
+    }
+
+    private func restart() {
+        stopGameLoop()
+        game.restartCompetition()
+        isPaused = false
+        pendingConfirmation = nil
+        startGameLoop()
+    }
+
+    private func goHome() {
+        stopGameLoop()
+        onGoHome()
+    }
+
+    private func recordFinishedMatch() {
+        matchesPlayed += 1
+        bestScore = max(bestScore, game.humanPlayer.score)
+        if soundEffects {
+            let sound: SoundEffect = game.result == .aiWon ? .gameOver : .matchOver
+            sound.play()
+        }
+    }
+
+    // MARK: - Tick
+
+    private func tick() async {
+        let ranked: [SnakeDirection]
+
         do {
-            // 1. Encode the red AI snake
-            let inputValues = game.makeAIPlayerInput()
-            
-            guard inputValues.count == 80 else {
-                print("❌ Invalid AI input size")
-                return
-            }
-            
-            // 2. Run Core AI inference
             let prediction = try await aiService.predictDirection(
-                inputValues: inputValues
+                inputValues: game.makeAIPlayerInput()
             )
-            
-            game.totalPredictions += 1
-            
-            // 3. Select the highest-ranked safe direction
-            
-            
-            let selectedDirection = prediction.rankedDirections.first { direction in
-                let safe = game.isSafeMove(
-                    direction,
-                    for: game.aiPlayer
-                )
-
-                let hitsBlueSnake = game.wouldHitOpponent(
-                    direction,
-                    for: game.aiPlayer
-                )
-
-                let allowed = safe && !hitsBlueSnake
-
-                print(
-                    "🤖 Direction: \(direction), " +
-                    "Safe: \(safe), " +
-                    "Hits blue snake: \(hitsBlueSnake), " +
-                    "Allowed: \(allowed)"
-                )
-
-                return allowed
-            }
-
-
-            
-            
-            guard let selectedDirection else {
-                print("🚫 AI has no safe moves")
-                print("🔵 Human wins!")
-
-                game.isGameOver = true
-                game.winner = .human
-
-                stopGameLoop()
-                return
-            }
-
-            
-            // 4. Track safety interventions
-            if let preferredDirection = prediction.rankedDirections.first,
-               preferredDirection != selectedDirection {
-                game.safetyOverrides += 1
-                
-                print("🛡️ Safety override applied")
-                print("AI preferred:", preferredDirection)
-                print("Selected:", selectedDirection)
-            }
-            
-            
-            // Check whether the AI will collide with the human
-            if game.wouldHitOpponent(
-                selectedDirection,
-                for: game.aiPlayer
-            ) {
-                game.isGameOver = true
-                game.winner = .human
-                print("💥 AI collided with human!")
-                print("🔵 Human wins!")
-                
-                stopGameLoop()
-                return
-            }
-            
-            // 5. Move the red AI snake
-            game.aiPlayer.direction = selectedDirection
-            game.moveAIPlayerOneStep()
-            
-            print("🔴 Core AI selected:", selectedDirection)
-            print("🔴 AI head:", game.aiPlayer.head as Any)
-            
+            ranked = prediction.rankedDirections
+            game.lastAILatencyMs = prediction.latencyMs
         } catch {
             print("❌ Core AI inference failed:", error)
+            ranked = game.fallbackRanking()
+            game.lastAILatencyMs = nil
+        }
+
+        // Paused or ended while the model was thinking
+        guard !Task.isCancelled, !game.isGameOver else { return }
+
+        let direction = game.chooseAIDirection(from: ranked)
+        let events = game.advance(aiDirection: direction)
+
+        if events.humanAte || events.aiAte {
+            if soundEffects { SoundEffect.apple.play() }
+            AccessibilityNotification.Announcement(
+                "You \(game.humanPlayer.score), AI \(game.aiPlayer.score)"
+            ).post()
         }
     }
-    
-    
-    
-    // MARK: - Game Loop
-    
-    @MainActor
-    private func startGameLoop() {
-        guard !isPlaying, !game.isGameOver else { return }
 
-        isPlaying = true
+    // MARK: - Game loop
+
+    private func startGameLoop() {
+        guard gameLoopTask == nil, !game.isGameOver, !isPaused else { return }
 
         let clock = ContinuousClock()
-        let startTime = clock.now
-        let previousElapsedSeconds = elapsedSeconds
+        let start = clock.now
+        let baseSeconds = game.elapsedSeconds
+        let tickInterval = difficulty.tickInterval
 
         gameLoopTask = Task {
-            while !Task.isCancelled && isPlaying && !game.isGameOver {
+            while !Task.isCancelled && !game.isGameOver {
                 do {
-                    try await Task.sleep(for: .milliseconds(500))
+                    try await Task.sleep(for: tickInterval)
                 } catch {
                     break
                 }
 
-                guard !Task.isCancelled,
-                      isPlaying,
-                      !game.isGameOver else {
-                    break
-                }
+                guard !Task.isCancelled, !game.isGameOver else { break }
 
-                await runSnakeInference()
+                await tick()
 
-                let duration = startTime.duration(to: clock.now)
-
-                elapsedSeconds = previousElapsedSeconds
-                    + Int(duration.components.seconds)
+                guard !Task.isCancelled else { break }
+                game.elapsedSeconds = baseSeconds
+                    + Int(start.duration(to: clock.now).components.seconds)
             }
-
-            isPlaying = false
-            gameLoopTask = nil
         }
     }
 
-    
-    @MainActor
     private func stopGameLoop() {
-        isPlaying = false
         gameLoopTask?.cancel()
         gameLoopTask = nil
     }
+}
+
+#Preview {
+    ContentView(onGoHome: {})
 }

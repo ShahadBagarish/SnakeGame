@@ -5,118 +5,67 @@
 //  Created by Shahad on 17/11/2026.
 //
 
-
 import SwiftUI
 
+/// A glass menu that opens next to the pause button. Tapping outside resumes.
 struct PauseView: View {
 
-    let humanScore: Int
-    let aiScore: Int
+    let elapsedSeconds: Int
+    let difficulty: Difficulty
 
     let onResume: () -> Void
     let onRestart: () -> Void
-    let onQuit: () -> Void
+    let onEnd: () -> Void
 
     var body: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Paused at \(formatClock(elapsedSeconds)) · \(Text(difficulty.title))")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
 
-            Text("Paused")
-                .font(.system(
-                    size: 42,
-                    weight: .bold,
-                    design: .rounded
-                ))
-                .foregroundStyle(.primary)
+            item("Resume", systemImage: "play.fill", action: onResume)
+            item("Restart Match", systemImage: "arrow.counterclockwise", action: onRestart)
+            item("End Match", systemImage: "house", isDestructive: true, action: onEnd)
 
-            HStack(spacing: 12) {
-                scoreCard(
-                    title: "You",
-                    score: humanScore,
-                    color: .blue,
-                    background: Color.blue.opacity(0.14)
-                )
-
-                scoreCard(
-                    title: "AI",
-                    score: aiScore,
-                    color: .red,
-                    background: Color.red.opacity(0.14)
-                )
-            }
-
-            Button(action: onResume) {
-                Text("Resume")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.white)
-            .background(.blue, in: Capsule())
-
-            Button(action: onRestart) {
-                Text("Restart")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.primary)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: Capsule()
-            )
-
-            Button(action: onQuit) {
-                Text("Quit")
-                    .frame(maxWidth: .infinity)
-                    .padding()
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(.red)
-            .background(
-                Color(.secondarySystemGroupedBackground),
-                in: Capsule()
-            )
+            Text("Restart and End Match ask before discarding this match.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 14)
+                .padding(.top, 4)
+                .padding(.bottom, 8)
         }
-        .font(.system(
-            size: 22,
-            weight: .bold,
-            design: .rounded
-        ))
-        .padding(28)
-        .frame(maxWidth: 420)
-        .background(
-            Color(.systemBackground),
-            in: RoundedRectangle(cornerRadius: 36)
-        )
-        .shadow(
-            color: .black.opacity(0.12),
-            radius: 24
-        )
+        .padding(8)
+        .frame(width: 280)
+        .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28))
     }
 
-    private func scoreCard(
-        title: String,
-        score: Int,
-        color: Color,
-        background: Color
+    private func item(
+        _ title: LocalizedStringKey,
+        systemImage: String,
+        isDestructive: Bool = false,
+        action: @escaping () -> Void
     ) -> some View {
-        VStack(spacing: 4) {
-            Text(title)
-                .font(.title3.bold())
-
-            Text("\(score)")
-                .font(.system(
-                    size: 38,
-                    weight: .bold,
-                    design: .rounded
-                ))
+        Button(action: action) {
+            HStack(spacing: 10) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 18))
+                    .frame(width: 24)
+                Text(title)
+                Spacer()
+            }
+            .font(.body)
+            .foregroundStyle(isDestructive ? Color.red : Color.primary)
+            .padding(.horizontal, 14)
+            .frame(minHeight: 48)
+            .contentShape(Capsule())
         }
-        .foregroundStyle(color)
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 16)
-        .background(
-            background,
-            in: RoundedRectangle(cornerRadius: 24)
-        )
+        .buttonStyle(.plain)
     }
+}
+
+#Preview {
+    PauseView(elapsedSeconds: 102, difficulty: .normal, onResume: {}, onRestart: {}, onEnd: {})
 }

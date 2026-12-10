@@ -75,13 +75,6 @@ final class SnakeAIService {
             Double(components.seconds) * 1_000 +
             Double(components.attoseconds) / 1_000_000_000_000_000
 
-        print(
-            String(
-                format: "⏱️ Inference latency: %.2f ms",
-                latencyMs
-            )
-        )
-
         // 5. Extract the named output
         guard let outputValue = outputs.remove("addmm_9") else {
             throw SnakeAIError.outputNotFound
@@ -100,24 +93,7 @@ final class SnakeAIService {
                 }
             }
 
-        // 8. Find the highest-scoring direction
-        guard let bestIndex = scores.indices.max(
-            by: { scores[$0] < scores[$1] }
-        ) else {
-            throw SnakeAIError.outputNotFound
-        }
-
-        let directions: [SnakeDirection] = [
-            .up, .down, .left, .right
-        ]
-
-       
-        let prediction = SnakePrediction(scores: scores)
-
-        print("🤖 AI ranked directions:", prediction.rankedDirections)
-        print("Scores:", scores)
-
-        return prediction
+        return SnakePrediction(scores: scores, latencyMs: latencyMs)
 
     }
 
@@ -126,7 +102,6 @@ final class SnakeAIService {
 
         // Reuse the function if already prepared
         guard inferenceFunction == nil else {
-            print("✅ Inference function already cached")
             return
         }
 
@@ -155,6 +130,7 @@ final class SnakeAIService {
 
 struct SnakePrediction {
     let scores: [Float]
+    let latencyMs: Double
 
     let directions: [SnakeDirection] = [
         .up, .down, .left, .right
