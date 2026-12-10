@@ -1,38 +1,152 @@
 {
-  "fill" : {
-    "automatic-gradient" : "extended-srgb:0.00000,0.53333,1.00000,1.00000"
-  },
-  "groups" : [
+  "fill-specializations": [
     {
-      "layers" : [
-        {
-          "blend-mode" : "normal",
-          "fill" : "automatic",
-          "image-name" : "App icon.png",
-          "name" : "App icon",
-          "position" : {
-            "scale" : 0.55,
-            "translation-in-points" : [
-              13,
-              15
-            ]
-          }
-        }
-      ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
-      },
-      "translucency" : {
-        "enabled" : true,
-        "value" : 0.3
+      "value": {
+        "solid": "srgb:0.98039,0.98039,0.98824,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.07059,0.08627,0.16471,1.00000"
       }
     }
   ],
-  "supported-platforms" : {
-    "circles" : [
-      "watchOS"
-    ],
-    "squares" : "shared"
+  "groups": [
+    {
+      "name": "Snakes and apple",
+      "layers": [
+        {
+          "image-name": "blue-head.svg",
+          "name": "Blue head",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.20784,0.38824,0.87843,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.35686,0.52157,1.00000,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "red-head.svg",
+          "name": "Red head",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.80000,0.29020,0.22745,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,0.41569,0.33333,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "apple.svg",
+          "name": "Apple",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.43137,0.43137,0.45098,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.68235,0.68235,0.69804,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "blue-body.svg",
+          "name": "Blue body",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.63922,0.71373,0.93333,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.17647,0.27843,0.56078,1.00000"
+              }
+            }
+          ]
+        },
+        {
+          "image-name": "red-body.svg",
+          "name": "Red body",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.89804,0.66667,0.63529,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.56078,0.22745,0.19608,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": true,
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.5
+      },
+      "translucency": {
+        "enabled": false,
+        "value": 0.4
+      }
+    },
+    {
+      "name": "Board",
+      "layers": [
+        {
+          "image-name": "tiles.svg",
+          "name": "Tiles",
+          "glass": false,
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.91373,0.91373,0.92549,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.11373,0.13333,0.21961,1.00000"
+              }
+            }
+          ]
+        }
+      ],
+      "specular": false,
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      }
+    }
+  ],
+  "supported-platforms": {
+    "squares": "shared"
   }
 }
